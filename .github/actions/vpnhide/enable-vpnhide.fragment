@@ -1,0 +1,2 @@
+# VPNHide Next (in-tree kpatch)
+CONFIG_VPNHIDE=y

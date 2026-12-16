@@ -64,7 +64,12 @@ runs:
 
     - name: Enable CONFIG_VPNHIDE
       if: inputs.enabled == 'true'
-      uses: ./.github/actions/set-kernel-config
-      with:
-        config_list: |
-          CONFIG_VPNHIDE=y
+      shell: bash
+      working-directory: ${{ github.workspace }}/kernel/common
+      run: |
+        set -euo pipefail
+        # Same pattern as misc/susfs-config: append to wild_defconfig.fragment
+        python3 "${{ github.workspace }}/.github/scripts/append_fragment.py" \
+          "${{ github.workspace }}/.github/actions/vpnhide/enable-vpnhide.fragment" \
+          --dest wild_defconfig.fragment --label enable-vpnhide
+        echo "VPNHide: CONFIG_VPNHIDE=y appended to wild_defconfig.fragment"
