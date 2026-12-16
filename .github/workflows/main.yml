@@ -54,13 +54,18 @@ on:
         type: boolean
         default: false
       commit_mode:
-        description: "latest = branch tips, verified = audited pins"
+        description: "latest = branch tips, verified = audited pins (ignored for root if root_commit is set)"
         required: false
         type: choice
         options:
           - latest
           - verified
         default: verified
+      root_commit:
+        description: "Optional full 40-char SHA for the selected Root Flavor (overrides latest/verified for that root only). Leave empty to use commit_mode. Not valid with All / No Root."
+        required: false
+        type: string
+        default: ""
       root_flavor:
         description: "Root Flavor"
         type: choice
@@ -118,6 +123,10 @@ on:
         description: 'Misc baseline: OVERLAY_FS, TMPFS_XATTR/POSIX_ACL, KALLSYMS_ALL'
         type: boolean
         default: true
+      use_vpnhide:
+        description: "VPNHide Next (in-tree kpatch, CONFIG_VPNHIDE=y)"
+        type: boolean
+        default: false
       test_release_notes:
         description: "Render release notes preview only (skip all builds + release)"
         type: boolean
@@ -423,6 +432,52 @@ jobs:
             printf '{"root_flavor":"%s","variant":"%s","root_commit":"%s","produce":%s}' "$1" "$2" "$3" "$4"
           }
 
+          # Optional per-run root SHA override (workflow input root_commit).
+          ROOT_OVERRIDE="$(echo "${{ inputs.root_commit }}" | tr -d '[:space:]')"
+          if [ -n "$ROOT_OVERRIDE" ]; then
+            if ! [[ "$ROOT_OVERRIDE" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              echo "ERROR: root_commit must be a full 40-character hex SHA (got: ${ROOT_OVERRIDE})" >&2
+              exit 1
+            fi
+            ROOT_OVERRIDE="$(echo "$ROOT_OVERRIDE" | tr 'A-F' 'a-f')"
+            RF_SEL="${{ inputs.root_flavor || 'All (KernelSU-Next + KernelSU + BakaSU)' }}"
+            case "$RF_SEL" in
+              "All (KernelSU-Next + KernelSU + BakaSU)"|"No Root")
+                echo "ERROR: root_commit override requires a single Root Flavor (not All / No Root)." >&2
+                exit 1
+                ;;
+              KernelSU)
+                KERNELSU_COMMIT="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> KernelSU $KERNELSU_COMMIT"
+                ;;
+              KernelSU-Next)
+                NEXT_COMMIT="$ROOT_OVERRIDE"
+                NEXT_BASE="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> KernelSU-Next $NEXT_COMMIT"
+                ;;
+              BakaSU)
+                BAKASU_COMMIT="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> BakaSU $BAKASU_COMMIT"
+                ;;
+              SukiSU-Ultra)
+                SUKISU_ULTRA_COMMIT="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> SukiSU-Ultra $SUKISU_ULTRA_COMMIT"
+                ;;
+              FinaSU)
+                FINASU_COMMIT="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> FinaSU $FINASU_COMMIT"
+                ;;
+              KowSU)
+                KOWSU_COMMIT="$ROOT_OVERRIDE"
+                echo "[+] root_commit override -> KowSU $KOWSU_COMMIT"
+                ;;
+              *)
+                echo "ERROR: root_commit override: unknown root_flavor '$RF_SEL'" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
           # On 'schedule' there are no inputs, so the default must be the exact
           # label the "All" arm matches below — a bare 'All' fell through to *)
           # and failed the whole job, yet the manager step's All* glob still
@@ -548,7 +603,7 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             F_SUSFS=true;  F_NOMOUNT=true; F_BBG=true;  F_NET=true
             F_DS=true;     F_USBA=true;    F_NTSYNC=true; F_PTRACE=true; F_UNICODE=true
-            F_PERF=false; F_MISC=true
+            F_PERF=false; F_MISC=true; F_VPNHIDE=false
           else
             F_SUSFS="${{ inputs.use_susfs }}";   F_NOMOUNT="${{ inputs.use_nomount }}"
             F_BBG="${{ inputs.use_bbg }}";        F_NET="${{ inputs.use_net }}"
@@ -556,6 +611,7 @@ jobs:
             F_NTSYNC="${{ inputs.use_ntsync }}"
             F_PTRACE="${{ inputs.use_ptrace }}";  F_UNICODE="${{ inputs.use_unicode }}"
             F_PERF="${{ inputs.use_perf }}"; F_MISC="${{ inputs.use_misc }}"
+            F_VPNHIDE="${{ inputs.use_vpnhide }}"
           fi
 
           FEATURES=""
@@ -570,6 +626,7 @@ jobs:
           [ "$F_UNICODE" = "true" ] && FEATURES="${FEATURES}Unicode+"
           [ "$F_PERF" = "true" ] && FEATURES="${FEATURES}Perf+"
           [ "$F_MISC" = "true" ] && FEATURES="${FEATURES}Misc+"
+          [ "$F_VPNHIDE" = "true" ] && FEATURES="${FEATURES}VPNHide+"
           echo "feature_set=${FEATURES%+}" >> "$GITHUB_OUTPUT"
 
       - name: Clone shared source repos once

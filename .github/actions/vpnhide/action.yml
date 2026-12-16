@@ -1,0 +1,70 @@
+name: 'Setup VPNHide Next'
+description: 'In-tree kpatch integration of soranerai/vpnhide_next_backend (CONFIG_VPNHIDE=y)'
+
+inputs:
+  version:
+    description: 'Kernel family / KMI label (e.g. android15-6.6) passed to apply.sh'
+    required: true
+  enabled:
+    description: '"true" to apply; "false" to no-op'
+    required: false
+    default: 'true'
+
+outputs:
+  commit:
+    description: 'Resolved vpnhide_next_backend commit SHA'
+    value: ${{ steps.apply.outputs.commit }}
+  tag:
+    description: 'Resolved tag (if any)'
+    value: ${{ steps.apply.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Apply VPNHide Next kpatch
+      id: apply
+      if: inputs.enabled == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        VPNHIDE_DIR="${{ github.workspace }}/vpnhide_next"
+        COMMON="${{ github.workspace }}/kernel/common"
+        VERSION="${{ inputs.version }}"
+
+        if [ ! -d "$COMMON" ]; then
+          echo "ERROR: kernel/common not found at $COMMON" >&2
+          exit 1
+        fi
+
+        rm -rf "$VPNHIDE_DIR"
+        git clone --filter=blob:none https://github.com/soranerai/vpnhide_next_backend.git "$VPNHIDE_DIR"
+
+        TAG=""
+        if TAG=$(git -C "$VPNHIDE_DIR" describe --tags "$(git -C "$VPNHIDE_DIR" rev-list --tags -n 1)" 2>/dev/null); then
+          git -C "$VPNHIDE_DIR" checkout "tags/$TAG"
+          echo "VPNHide: checked out tag $TAG"
+        else
+          echo "VPNHide: no tags found, using branch tip"
+        fi
+
+        COMMIT=$(git -C "$VPNHIDE_DIR" rev-parse HEAD)
+        echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+        echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+        echo "VPNHide: source commit $COMMIT"
+
+        APPLY="$VPNHIDE_DIR/kpatch/scripts/apply.sh"
+        if [ ! -f "$APPLY" ]; then
+          echo "ERROR: $APPLY missing — backend layout changed?" >&2
+          ls -la "$VPNHIDE_DIR/kpatch" 2>/dev/null || true
+          exit 1
+        fi
+
+        bash "$APPLY" "$COMMON" "$VERSION"
+        echo "VPNHide: kpatch applied for $VERSION"
+
+    - name: Enable CONFIG_VPNHIDE
+      if: inputs.enabled == 'true'
+      uses: ./.github/actions/set-kernel-config
+      with:
+        config_list: |
+          CONFIG_VPNHIDE=y

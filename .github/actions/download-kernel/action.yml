@@ -237,8 +237,13 @@ runs:
         COMMIT_DATE=$(git log -1 --format=%cI)
         COMMIT_MSG=$(git log -1 --format=%s)
         COMMIT_SHA=$(git rev-parse HEAD)
+        # Unix epoch of the GKI common commit (git %ct). Used by
+        # set-build-timestamp-from-kernel-commit instead of a fixed calendar date.
+        COMMIT_EPOCH=$(git log -1 --format=%ct)
 
         echo "KERNEL_SOURCE_COMMIT=$COMMIT_SHA" >> "$GITHUB_ENV"
+        echo "KERNEL_SOURCE_COMMIT_EPOCH=$COMMIT_EPOCH" >> "$GITHUB_ENV"
         echo "Kernel common commit date: $COMMIT_DATE"
         echo "Kernel common commit msg: $COMMIT_MSG"
         echo "Kernel common commit SHA: $COMMIT_SHA"
+        echo "Kernel common commit epoch: $COMMIT_EPOCH"

@@ -391,6 +391,18 @@ jobs:
       #     kernel_version: ${{ inputs.kernel_version }}
       #     sublevel: ${{ steps.extract.outputs.sublevel }}
 
+
+      - name: Setup VPNHide Next
+        # In-tree kpatch from soranerai/vpnhide_next_backend (same approach as
+        # gki_ksu_workflow): apply.sh into kernel/common + CONFIG_VPNHIDE=y.
+        # Companion userspace (vpnhide-bridge.zip / vpnhide.apk) is installed
+        # separately from upstream releases.
+        if: contains(inputs.feature_set, 'VPNHide') || inputs.feature_set == 'All'
+        uses: ./.github/actions/vpnhide
+        with:
+          version: ${{ inputs.version }}
+          enabled: 'true'
+
       - name: Apply Device-Specific Patches
         uses: ./.github/actions/apply-device-patches
         with:
